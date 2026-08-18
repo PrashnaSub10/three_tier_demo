@@ -1,0 +1,94 @@
+services:
+  lb:
+    build:
+      context: ./lb
+    container_name: lb
+    ports:
+      - "8082:80"
+    networks:
+      public_net:
+        ipv4_address: 10.10.0.2
+      app_net:
+        ipv4_address: 10.20.0.2
+    depends_on:
+      - app1
+      - app2
+
+  jump:
+    image: alpine:3.19
+    container_name: jump
+    command: sh -c "apk add --no-cache openssh-server && ssh-keygen -A && exec /usr/sbin/sshd -D -e"
+    ports:
+      - "2222:22"
+    networks:
+      public_net:
+        ipv4_address: 10.10.0.3
+      app_net:
+        ipv4_address: 10.20.0.6
+
+  app1:
+    build:
+      context: ./app1
+    container_name: app1
+    environment:
+      APP_NAME: app1
+      DB_HOST: db
+      DB_PORT: 5432
+      POSTGRES_DB: appdb
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: secretpassword
+    expose:
+      - "8080"
+    networks:
+      app_net:
+        ipv4_address: 10.20.0.3
+    depends_on:
+      - db
+
+  app2:
+    build:
+      context: ./app2
+    container_name: app2
+    environment:
+      APP_NAME: app2
+      DB_HOST: db
+      DB_PORT: 5432
+      POSTGRES_DB: appdb
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: secretpassword
+    expose:
+      - "8080"
+    networks:
+      app_net:
+        ipv4_address: 10.20.0.4
+    depends_on:
+      - db
+
+  db:
+    image: postgres:16-alpine
+    container_name: db
+    environment:
+      POSTGRES_DB: appdb
+      POSTGRES_USER: appuser
+      POSTGRES_PASSWORD: secretpassword
+    expose:
+      - "5432"
+    networks:
+      app_net:
+        ipv4_address: 10.20.0.5
+
+networks:
+  public_net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.10.0.0/24
+          gateway: 10.10.0.1
+
+  app_net:
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 10.20.0.0/24
+          gateway: 10.20.0.1
